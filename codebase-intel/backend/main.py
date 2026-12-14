@@ -5,6 +5,9 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from architecture import router as architecture_router
+from dependency_graph import router as dependency_graph_router
+from repo_analysis import router as analysis_router
 from safe_ingest import cleanup_expired_uploads, router as safe_ingest_router
 
 
@@ -28,6 +31,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Codebase Intelligence API", lifespan=lifespan)
 app.include_router(safe_ingest_router)
+app.include_router(analysis_router)
+app.include_router(dependency_graph_router)
+app.include_router(architecture_router)
 frontend_origins = os.getenv(
     "FRONTEND_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173",
