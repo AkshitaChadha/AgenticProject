@@ -13,3 +13,12 @@
 - Display dependency edges grouped by source file in the frontend, with target paths and import line numbers, so the relationships remain readable for larger uploads.
 - Detect likely entry points using both conventional filenames and AST evidence (main guards and imported web-app constructors); label confidence because naming conventions are clues, not proof of the actual launch configuration.
 - Generate the first architecture overview deterministically from Python file groups and resolved import links; label it as observed structure rather than runtime truth, and avoid adding an LLM dependency for this summary.
+- Implement symbol search over parsed class and function names, with case-insensitive substring matching and file/line results; keep source retrieval and AI answers as separate later steps.
+- Start repository Q&A retrieval with bounded keyword matching and verified line-range snippets; add semantic embeddings only if keyword/symbol retrieval proves insufficient on evaluation questions.
+- Run repository Q&A through Ollama's local loopback API only, with proxy inheritance disabled and cloud model tags rejected; request structured JSON with source IDs rather than model-created paths or line citations.
+- Send only short retrieved snippets to the local model and re-verify every returned citation against local files; do not require a cloud API key or send repository code to a hosted model.
+- Use a pinned LangGraph `StateGraph` with separate evidence retrieval, local plan drafting, and citation verification nodes; keep model access on the existing fixed-loopback `httpx` client rather than adding a LangChain Ollama adapter.
+- Keep the upgrade planner read-only and separate verified findings, model recommendations, and assumptions; return a small activity log for workflow visibility.
+- Explicitly disable LangSmith tracing so LangGraph inputs and outputs remain on the local machine alongside Ollama inference.
+- Generate only small built-in `unittest` files from verified snippets, validate syntax, names, sizes, and citations, and store them under a per-run folder separate from uploaded source.
+- Run generated tests through a fixed Docker command with no network, read-only mounts, resource/time/output limits, and forced container cleanup; do not expose arbitrary shell commands to the model.

@@ -7,6 +7,11 @@ An agentic platform for understanding and safely evolving Python repositories.
 - FastAPI backend with a `/health` endpoint and bounded ZIP repository ingestion.
 - Vite + React frontend for ZIP upload, the nested repository file tree, Python source analysis, and a structural architecture overview.
 - AST endpoint reports imports, classes, functions, likely entry-point signals, and syntax errors per Python file; a dependency endpoint maps imports between project files.
+- Symbol search finds class and function names case-insensitively and returns source file paths and line numbers.
+- Evidence retrieval finds relevant Python source snippets, verifies each file/line citation, and returns an explicit no-evidence result when nothing matches.
+- Repository Q&A asks a locally running Ollama model using retrieved snippets and returns only citations that map to verified source lines.
+- The upgrade planner uses a LangGraph workflow to retrieve repository evidence, draft a local change plan, and verify citations; it separates findings, recommendations, and assumptions without editing files.
+- Test generation uses a local LangGraph workflow to draft small `unittest` files from verified code snippets, validate their syntax and citations, and save them separately from source files.
 - ZIP uploads are capped at 10 MB, extracted content at 50 MB, and archives at 2,000 files.
 - Extraction skips dependency folders, secret-like files, and non-text or non-UTF-8 files; uploads expire after three hours.
 
@@ -47,6 +52,18 @@ Entry-point detection combines common filenames (`main.py`, `app.py`, and simila
 Use `GET /repositories/{repository_id}/architecture` for a deterministic overview of Python file counts, top-level code areas, internal imports, likely entry points, and the most referenced files. It summarizes observed structure; it does not infer runtime behavior or use an LLM.
 
 Use `GET /repositories/{repository_id}/dependencies` to see Python files as graph nodes and project-local imports as directed edges. Imports that do not resolve to another uploaded Python file are counted separately; this commonly includes Python standard-library and third-party packages. The frontend's **Show dependencies** button displays those file-to-file links.
+
+Search parsed class and function names with `GET /repositories/{repository_id}/symbols?q=User&kind=all`. The `q` query is a case-insensitive substring (1–100 characters); `kind` can be `all`, `class`, or `function`. Results include the symbol kind, relative file path, and definition line.
+
+Retrieve potential evidence with `POST /repositories/{repository_id}/evidence` and JSON body `{"question":"Where is the password hashed?"}`. This first retrieval step uses case-insensitive code keywords and returns verified source snippets with paths and line ranges. It does not generate an answer; if there are no matching snippets, it explicitly says not to answer from unsupported assumptions.
+
+Ask a repository question with `POST /repositories/{repository_id}/questions` and JSON body `{"question":"Where is the password hashed?"}`. The backend retrieves and verifies at most eight short snippets, sends only those snippets (not the full repository) to the local Ollama service at `127.0.0.1`, and verifies the returned source IDs against the files again before returning citations. It returns an insufficient-evidence answer without calling the model when no snippets match. The backend is hard-coded to loopback and does not inherit proxy settings, so Q&A source snippets are not sent to a hosted model.
+
+Plan a proposed change with `POST /repositories/{repository_id}/plans` and JSON body `{"change_request":"Plan adding Django REST Framework to this project"}`. A LangGraph workflow retrieves up to eight source snippets, asks the local Ollama model for a structured impact plan, then verifies citation IDs against the files. The response keeps verified findings separate from recommendations and assumptions, includes an ordered roadmap, and records workflow activity. It is read-only and returns an insufficient-evidence response without calling Ollama if no code matches. LangSmith tracing is explicitly disabled so graph inputs and outputs are not uploaded to an observability service.
+
+Generate test files with `POST /repositories/{repository_id}/tests/generate` and JSON body `{"instruction":"Generate tests for the normalize_name function"}`. The local model receives up to eight verified snippets; generated files must use safe `test_*.py` names, fit the size limits, parse as Python, and cite verified source IDs. Valid files are stored under a random `generated-tests/<run_id>/` folder and returned for review. This step only generates files; Docker execution is a separate step.
+
+To enable local Q&A on Windows, install Ollama from its official download page, start the Ollama app, and download a model that fits your computer. Then copy `backend/.env.example` to `backend/.env` and set `OLLAMA_MODEL` to the model tag you downloaded. Do not use a `:cloud` model tag. Ollama downloads the model files from its model registry; repository questions and snippets are sent to your local Ollama process only.
 
 PowerShell example:
 
