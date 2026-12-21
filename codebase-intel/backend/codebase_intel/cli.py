@@ -13,6 +13,8 @@ from typing import Any
 
 import httpx
 import typer
+from rich.console import Console
+from rich.panel import Panel
 
 from codebase_intel.core.scan import ScanLimitError, scan_files
 
@@ -198,33 +200,42 @@ def ask(
     question: str,
     path: Path = typer.Option(Path("."), "--path", exists=True, file_okay=False),
     json_output: bool = typer.Option(False, "--json"),
+    verbose: bool = typer.Option(False, "--verbose", help="Show retrieval and citation-check progress."),
 ) -> None:
     """Ask the local model a question grounded in verified source."""
     files = scan_files(path.resolve())
-    _progress(f"retrieving evidence from {len(files)} accepted files")
+    if verbose:
+        _progress(f"retrieving evidence from {len(files)} accepted files")
     from evidence_retrieval import retrieve_evidence, verify_citation
     from repository_qa import answer_repository_question
     evidence = retrieve_evidence("local", path.resolve(), question)
-    for item in evidence.evidence:
-        _progress(f"tool: retrieve · file read: {item.path}:{item.line_start}-{item.line_end}")
+    if verbose:
+        for item in evidence.evidence:
+            _progress(f"tool: retrieve · file read: {item.path}:{item.line_start}-{item.line_end}")
     result = answer_repository_question("local", path.resolve(), question)
-    _progress("tool: local Ollama answer")
-    verified = 0
+    if verbose:
+        _progress("tool: local Ollama answer")
+    citation_checks = []
     for item in result.citations:
-        if verify_citation(path.resolve(), item):
-            verified += 1
-            _progress(f"citation verified: {item.path}:{item.line_start}-{item.line_end}")
-        else:
-            _progress(f"citation rejected: {item.path}:{item.line_start}-{item.line_end}")
-    rejected = len(result.citations) - verified
+        is_verified = verify_citation(path.resolve(), item)
+        citation_checks.append((item, is_verified))
+        if verbose:
+            state = "verified" if is_verified else "rejected"
+            _progress(f"citation {state}: {item.path}:{item.line_start}-{item.line_end}")
+    verified = sum(is_verified for _, is_verified in citation_checks)
+    rejected = len(citation_checks) - verified
     payload = {"answer": result.answer, "citations": [item.model_dump(mode="json") for item in result.citations], "verified_citations": verified, "rejected_citations": rejected, "insufficient_evidence": result.insufficient_evidence}
     if json_output:
         typer.echo(json.dumps(payload, indent=2))
     else:
-        typer.echo(result.answer)
-        for citation in result.citations:
-            typer.echo(f"  {citation.path}:{citation.line_start}-{citation.line_end}")
-        typer.echo(f"Citations: {verified} verified, {rejected} rejected")
+        console = Console()
+        console.print(Panel(result.answer, title="Repository answer", border_style="cyan", padding=(1, 2)))
+        if citation_checks:
+            console.print("\n[bold]Sources[/bold]")
+            for citation, is_verified in citation_checks:
+                marker = "[green]✓ verified[/green]" if is_verified else "[red]× rejected[/red]"
+                console.print(f"  {marker}  {citation.path}:{citation.line_start}-{citation.line_end}")
+        console.print(f"\n[green]{verified} verified[/green] · [red]{rejected} rejected[/red]")
 
 
 @app.command()
