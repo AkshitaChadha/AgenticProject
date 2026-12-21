@@ -7,6 +7,9 @@ name = "codebase-intel"
 version = "0.1.0"
 description = "Local-first codebase analysis and evidence CLI"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Akshita Chadha"}]
 requires-python = ">=3.13,<3.14"
 dependencies = [
   "agent-detector==2.0.0",

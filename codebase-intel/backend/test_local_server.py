@@ -30,6 +30,14 @@ class LocalServerSecurityTests(unittest.TestCase):
         response = self.client.get(f"/api/projects/{'a' * 32}", headers={"Origin": "http://evil.example", "X-Local-Token": "secret-token"})
         self.assertEqual(response.status_code, 403)
 
+    def test_dashboard_and_bundled_assets_are_served(self):
+        page = self.client.get(f"/projects/{'a' * 32}")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("/assets/", page.text)
+        asset_path = page.text.split('src="')[1].split('"')[0]
+        asset = self.client.get(asset_path)
+        self.assertEqual(asset.status_code, 200)
+
     def test_file_content_is_available_only_for_accepted_file(self):
         headers = {"X-Local-Token": "secret-token"}
         ok = self.client.get(f"/api/projects/{'a' * 32}/files/main.py", headers=headers)

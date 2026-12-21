@@ -15,11 +15,14 @@ Install Python 3.13, install and start [Ollama](https://ollama.com/download), th
 ollama pull qwen2.5-coder:1.5b
 pipx install git+https://github.com/AkshitaChadha/AgenticProject.git
 codebase-intel doctor
-codebase-intel analyze C:\path\to\your\project
-codebase-intel ask "Where are users authenticated?" --path C:\path\to\your\project
+cd C:\path\to\your\project
+codebase-intel analyze .
+codebase-intel ask "Where are users authenticated?"
 ```
 
 After analysis, an interactive terminal asks whether to open the dashboard. Use `--ui` to open it directly or `--no-ui` to skip it. Analysis is cached in `.codebase-intel/`; add that folder to your project’s `.gitignore`.
+
+For each new project, open its folder in a terminal and run `codebase-intel analyze .`. The CLI uses the current folder; there is no need to copy the project into this repository or start a separate backend.
 
 ```powershell
 codebase-intel analyze . --format mermaid
