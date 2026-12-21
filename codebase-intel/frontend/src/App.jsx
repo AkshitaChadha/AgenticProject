@@ -67,7 +67,7 @@ function PageIcon({ path }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={path} /></svg>;
 }
 
-function AppSidebar({ activePage, collapsed, mobileOpen, onNavigate, onToggleCollapse, onCloseMobile }) {
+function AppSidebar({ activePage, collapsed, mobileOpen, onNavigate, onToggleCollapse, onCloseMobile, localMode }) {
   return (
     <>
       {mobileOpen && <button type="button" className="sidebar-backdrop" aria-label="Close navigation" onClick={onCloseMobile} />}
@@ -89,7 +89,7 @@ function AppSidebar({ activePage, collapsed, mobileOpen, onNavigate, onToggleCol
                 onClick={() => onNavigate(page)}
               >
                 <PageIcon path={path} />
-                <span>{label}</span>
+                <span>{label}{localMode && ['plan', 'tests'].includes(page) && <em className="coming-soon-badge">Coming soon</em>}</span>
               </button>
             );
           })}
@@ -97,6 +97,7 @@ function AppSidebar({ activePage, collapsed, mobileOpen, onNavigate, onToggleCol
         <button type="button" className="sidebar-collapse" onClick={onToggleCollapse} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
           <span aria-hidden="true">{collapsed ? '›' : '‹'}</span><span className="collapse-label">Collapse</span>
         </button>
+        {localMode && <p className="local-privacy-note">Local mode: nothing leaves this computer.</p>}
       </aside>
     </>
   );
@@ -667,6 +668,8 @@ function RepositoryToolPage({ page, state, actions }) {
 }
 
 export default function App() {
+  const localMode = Boolean(window.codebaseIntelLocal?.enabled);
+  const localProjectId = localMode ? window.location.pathname.match(/^\/projects\/([a-f0-9]+)\/?/)?.[1] : null;
   const [selectedFile, setSelectedFile] = useState(null);
   const [repository, setRepository] = useState(null);
   const [analysis, setAnalysis] = useState(null);
@@ -677,10 +680,12 @@ export default function App() {
   const [upgradePlan, setUpgradePlan] = useState(null);
   const [generatedTests, setGeneratedTests] = useState(null);
   const [activeTool, setActiveTool] = useState('ask');
-  const [activePage, setActivePage] = useState('workspace');
+  const localInitialPage = localMode ? ({ overview: 'workspace', workspace: 'workspace', analysis: 'analysis', dependencies: 'dependencies', architecture: 'architecture', search: 'search', qa: 'qa', plan: 'plan', tests: 'tests' }[window.location.pathname.split('/')[3]] || 'workspace') : 'workspace';
+  const [activePage, setActivePage] = useState(localInitialPage);
   const [selectedExplorerFile, setSelectedExplorerFile] = useState('');
   const [uploadExpiresAt, setUploadExpiresAt] = useState(null);
   const [clockNow, setClockNow] = useState(Date.now());
+  const [openFile, setOpenFile] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [symbolQuery, setSymbolQuery] = useState('');
@@ -709,6 +714,35 @@ export default function App() {
     document.body.dataset.appPage = repository ? 'true' : 'false';
     return () => { delete document.body.dataset.appPage; };
   }, [repository]);
+
+  useEffect(() => {
+    if (!localMode || !localProjectId) return;
+    let cancelled = false;
+    fetch(`/api/projects/${localProjectId}`, { headers: { 'X-Local-Token': window.codebaseIntelLocal.token } })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(await response.text());
+        return response.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setRepository(data);
+        setAnalysis(data.analysis);
+        setDependencyGraph(data.dependencies);
+        setArchitecture(data.architecture);
+      })
+      .catch((reason) => { if (!cancelled) setError(`Could not open local project: ${reason.message}`); });
+    return () => { cancelled = true; };
+  }, [localMode, localProjectId]);
+
+  useEffect(() => {
+    if (!localMode) return undefined;
+    const syncPage = () => {
+      const slug = window.location.pathname.split('/')[3];
+      setActivePage(({ overview: 'workspace', workspace: 'workspace', analysis: 'analysis', dependencies: 'dependencies', architecture: 'architecture', search: 'search', qa: 'qa', plan: 'plan', tests: 'tests' }[slug]) || 'workspace');
+    };
+    window.addEventListener('popstate', syncPage);
+    return () => window.removeEventListener('popstate', syncPage);
+  }, [localMode]);
 
   useEffect(() => {
     if (!uploadExpiresAt) return undefined;
@@ -1036,6 +1070,16 @@ export default function App() {
   function openFileInExplorer(path) {
     setSelectedExplorerFile(path);
     setActivePage('workspace');
+    if (localMode && localProjectId) {
+      const encoded = path.split('/').map(encodeURIComponent).join('/');
+      fetch(`/api/projects/${localProjectId}/files/${encoded}`, { headers: { 'X-Local-Token': window.codebaseIntelLocal.token } })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(await response.text());
+          return response.json();
+        })
+        .then(setOpenFile)
+        .catch((reason) => setError(`Could not open file: ${reason.message}`));
+    }
     setMobileNavOpen(false);
   }
 
@@ -1058,13 +1102,17 @@ export default function App() {
   function navigateToPage(page) {
     setMobileNavOpen(false);
     setActivePage(page);
+    if (localMode && localProjectId) {
+      const slug = page === 'workspace' ? 'overview' : page;
+      window.history.pushState({}, '', `/projects/${localProjectId}/${slug}`);
+    }
     if (page === 'analysis' && !analysis) handleAnalyze();
     if (page === 'dependencies' && !dependencyGraph) handleLoadDependencies();
     if (page === 'architecture' && (!architecture || !dependencyGraph)) handleLoadArchitecture();
   }
 
   return (
-    <div className={`wb${repository ? ' app-mode' : ' landing-mode'}`}>
+    <div className={`wb${repository ? ' app-mode' : ' landing-mode'}${localMode ? ' local-mode' : ''}`}>
       <div className="wrap">
         <header className="topbar">
           <div className="brand">
@@ -1074,16 +1122,16 @@ export default function App() {
           {repository ? (
             <div className="app-topbar-meta">
               <button type="button" className="mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((open) => !open)}><span aria-hidden="true">☰</span> Menu</button>
-              <div className="topbar-repo"><span>Repository</span><strong>{repository.repository_id.slice(0, 8)}</strong></div>
+              <div className="topbar-repo"><span>{localMode ? 'Project' : 'Repository'}</span><strong>{localMode ? repository.name : repository.repository_id.slice(0, 8)}</strong></div>
               <div><span>Files</span><strong>{repository.file_count} {repository.file_count === 1 ? 'file' : 'files'}</strong></div>
-              <div><span>Auto-delete</span><strong>in {formatTimeRemaining(uploadExpiresAt, clockNow)}</strong></div>
+              <div><span>{localMode ? 'Access' : 'Auto-delete'}</span><strong>{localMode ? 'Read-only: your files are never modified' : `in ${formatTimeRemaining(uploadExpiresAt, clockNow)}`}</strong></div>
               <span className="app-status"><i aria-hidden="true" />Loaded</span>
-              <button type="button" className="new-repository-button" onClick={startNewRepository}>New repository</button>
+              {!localMode && <button type="button" className="new-repository-button" onClick={startNewRepository}>New repository</button>}
             </div>
-          ) : <span className="pill"><i aria-hidden="true" />LOCAL FIRST · PYTHON FOCUS</span>}
+          ) : !localMode && <span className="pill"><i aria-hidden="true" />LOCAL FIRST · PYTHON FOCUS</span>}
         </header>
 
-        {!repository && <>
+        {!repository && !localMode && <>
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-copy">
             <p className="coord"><span><b>Local first</b> · evidence led</span><span aria-hidden="true">/</span><span><b>Python</b> repositories</span></p>
@@ -1120,8 +1168,10 @@ export default function App() {
           onNavigate={navigateToPage}
           onToggleCollapse={() => setSidebarCollapsed((collapsed) => !collapsed)}
           onCloseMobile={() => setMobileNavOpen(false)}
+          localMode={localMode}
         />}
-        <main className={repository ? 'app-main' : 'landing-main'}>
+        <main className={repository || localMode ? 'app-main' : 'landing-main'}>
+        {localMode && !repository && <p className="page-loading" role="status">Opening the analyzed project…</p>}
         {activePage === 'workspace' ? (
           <div className="grid">
         <section className="sheet" aria-labelledby="workspace-title">
@@ -1171,17 +1221,18 @@ export default function App() {
               <div className="stats" aria-label="Repository file counts">
                 <div className="stat"><dt>{repository.file_count === 1 ? 'File' : 'Files'}</dt><dd>{repository.file_count}</dd></div>
                 <div className="stat hot"><dt>{repository.python_file_count === 1 ? 'Python file' : 'Python files'}</dt><dd>{repository.python_file_count}</dd></div>
-                <div className="stat"><dt>Extracted size</dt><dd className="stat-id">{formatBytes(repository.extracted_size_bytes)}</dd></div>
+                <div className="stat"><dt>{localMode ? 'Size' : 'Extracted size'}</dt><dd className="stat-id">{formatBytes(repository.extracted_size_bytes)}</dd></div>
               </div>
               <div className="repository-summary results-head">
                 <div>
                   <p className="eyebrow">Repository loaded</p>
-                  <h2>Repository {repository.repository_id.slice(0, 8)}</h2>
+                  <h2>{localMode ? repository.name : `Repository ${repository.repository_id.slice(0, 8)}`}</h2>
                 </div>
               </div>
               <div className="tree-wrap">
                 <p className="tree-label"><span>File tree</span><span className="legend"><span className="tree-dot" aria-hidden="true" />Python</span></p>
-                <div className="tree-container"><FileTree nodes={repository.tree} selectedPath={selectedExplorerFile} onSelectFile={setSelectedExplorerFile} /></div>
+                <div className="tree-container"><FileTree nodes={repository.tree} selectedPath={selectedExplorerFile} onSelectFile={localMode ? openFileInExplorer : setSelectedExplorerFile} /></div>
+                {localMode && openFile && <section className="local-file-viewer" aria-label={`File contents: ${openFile.path}`}><header><strong>{openFile.path.split('/').pop()}</strong><code>{openFile.path}</code><button type="button" onClick={() => setOpenFile(null)} aria-label="Close file">×</button></header><pre><code>{openFile.content}</code></pre></section>}
                 {selectedExplorerFile && <p className="explorer-selection"><span>Selected in Explorer</span><code>{selectedExplorerFile}</code></p>}
               </div>
               <section className="tool-workbench" aria-label="Repository tools">
@@ -1394,7 +1445,8 @@ export default function App() {
             {activePage === 'analysis' && analysis && <AnalysisResults analysis={analysis} />}
             {activePage === 'dependencies' && dependencyGraph && <DependencyResults graph={dependencyGraph} />}
             {activePage === 'architecture' && architecture && dependencyGraph && <ArchitectureResults overview={architecture} graph={dependencyGraph} onOpenFile={openFileInExplorer} />}
-            {['search', 'qa', 'plan', 'tests'].includes(activePage) && <RepositoryToolPage
+            {localMode && ['plan', 'tests'].includes(activePage) && <section className="page-loading"><h2>Coming soon</h2><p>This feature is not available in local dashboard mode yet.</p></section>}
+            {['search', 'qa'].includes(activePage) && <RepositoryToolPage
               page={activePage}
               state={{
                 symbolQuery, setSymbolQuery, symbolKind, setSymbolKind, symbolSearch, symbolSearchError,

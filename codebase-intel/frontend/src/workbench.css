@@ -1759,6 +1759,68 @@ body[data-app-page="true"] {
   letter-spacing: .08em;
 }
 
+.wb.local-mode .app-sidebar .local-privacy-note {
+  margin: 12px 8px 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: #c4d9d5;
+  font-size: 13px;
+}
+
+.wb.local-mode .coming-soon-badge {
+  display: inline-block;
+  margin-left: 8px;
+  color: #c4d9d5;
+  font-size: 13px;
+  font-style: normal;
+}
+
+.wb.local-mode .tree-file code {
+  display: none;
+}
+
+.local-file-viewer {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0c3334;
+  box-shadow: 0 6px 20px rgb(1 18 19 / 18%);
+}
+
+.local-file-viewer header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--paper);
+}
+
+.local-file-viewer header code {
+  overflow: hidden;
+  color: #c4d9d5;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.local-file-viewer header button {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--paper);
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.local-file-viewer pre {
+  max-height: 65vh;
+  overflow: auto;
+  margin: 0;
+  padding: 16px;
+  color: #e4f0ee;
+  font-size: 13px;
+  white-space: pre;
+}
+
 .wb.landing-mode .board {
   min-width: 0;
 }

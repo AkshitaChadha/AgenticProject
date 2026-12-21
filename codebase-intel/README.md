@@ -1,5 +1,50 @@
 # Codebase Intelligence
 
+**Inspect local codebases, map static imports, and ask evidence-backed questions with a local Ollama model.**
+**Your project files are read-only; analysis and AI stay on your computer.**
+
+![Repository dashboard screenshot](docs/dashboard.png)
+
+Terminal walkthrough GIF: planned recording of the install, analyze, ask, and dashboard flow (`docs/demo.gif`).
+
+## Quick Start
+
+Install Python 3.13, install and start [Ollama](https://ollama.com/download), then pull a local model:
+
+```powershell
+ollama pull qwen2.5-coder:1.5b
+pipx install git+https://github.com/AkshitaChadha/AgenticProject.git
+codebase-intel doctor
+codebase-intel analyze C:\path\to\your\project
+codebase-intel ask "Where are users authenticated?" --path C:\path\to\your\project
+```
+
+After analysis, an interactive terminal asks whether to open the dashboard. Use `--ui` to open it directly or `--no-ui` to skip it. Analysis is cached in `.codebase-intel/`; add that folder to your project’s `.gitignore`.
+
+```powershell
+codebase-intel analyze . --format mermaid
+codebase-intel analyze . --format dot
+codebase-intel analyze . --json --no-ui
+codebase-intel plan "Add pagination to the API" --path .
+codebase-intel serve .
+```
+
+`doctor` checks the current Python runtime and the selected local Ollama model. If the model is missing, it prints the `ollama pull <model>` command and never downloads it automatically. `ask` and `plan` show evidence and citation progress in the terminal. The dashboard server binds to `127.0.0.1`, requires a per-run token for API requests, and opens directly to the analyzed project.
+
+## Privacy
+
+Everything runs on your computer. Your code is never sent anywhere. The CLI reads source files without executing them and does not modify them outside its `.codebase-intel/` cache. Ollama is a separate local install; the tool never downloads a model automatically.
+
+## Honest limits
+
+- Answers depend on the local model and can be wrong.
+- Citations are checked against the source file and line range, but passing verification is not proof that an answer is correct.
+- Graphs show static imports only and do not prove the runtime architecture.
+
+## Evaluation
+
+Citation accuracy results: _placeholder — evaluate against a reviewed question and citation set before publishing a score._
+
 An agentic platform for understanding and safely evolving Python repositories.
 
 ## Current feature
